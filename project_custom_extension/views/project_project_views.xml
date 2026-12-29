@@ -25,6 +25,9 @@
                             <field name="progress_weight_total"
                                    decoration-success="progress_weight_total == 100"
                                    decoration-warning="progress_weight_total != 100"/>
+                            <field name="projected_hours_total" widget="float_time"/>
+                            <field name="spent_hours_total" widget="float_time"
+                                   decoration-danger="projected_hours_total and spent_hours_total &gt; projected_hours_total"/>
                         </group>
                     </group>
                     <div class="text-muted mb-2">
@@ -42,6 +45,7 @@
                             <field name="state" widget="project_task_state_selection" readonly="1" optional="show"/>
                             <field name="subtask_count" string="Subtareas" readonly="1" optional="show"/>
                             <field name="project_weight" sum="Total"/>
+                            <field name="allocated_hours" string="Horas proyectadas" widget="float_time" sum="Total"/>
                             <field name="project_progress_percentage" widget="progressbar"/>
                         </list>
                     </field>

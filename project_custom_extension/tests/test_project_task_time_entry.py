@@ -174,6 +174,42 @@ class TestProjectTaskTimeEntry(TransactionCase):
         )
         self.assertNotIn("time_entry_ids", view["arch"])
 
+    def test_staffing_hours_without_task(self):
+        staffing = self.env["project.project"].create({
+            "name": "Servicio staffing",
+            "partner_id": self.customer.id,
+            "project_type": "staffing",
+            "staffing_member_ids": [Command.set(self.alice.ids)],
+        })
+        entry = self._entry(self.alice, task_id=False, project_id=staffing.id)
+        self.assertEqual(entry.project_id, staffing)
+        self.assertEqual(entry.partner_id, self.customer)
+        self.assertEqual(entry.employee_id, self.alice_employee)
+        with self.assertRaises(AccessError):
+            self._entry(self.bob, task_id=False, project_id=staffing.id)
+        with self.assertRaises(ValidationError):
+            self._entry(self.alice, task_id=False, project_id=self.project.id)
+        with self.assertRaises(ValidationError):
+            self._entry(self.alice, task_id=False)
+        with self.assertRaises(ValidationError):
+            self._entry(self.manager, project_id=staffing.id)
+
+    def test_responsible_manages_hours_of_own_projects(self):
+        responsible = new_test_user(
+            self.env,
+            login="time_entry_responsible",
+            groups="project_custom_extension.group_project_responsible",
+        )
+        self.project.user_id = responsible
+        own = self._entry(responsible, employee_id=self.alice_employee.id)
+        foreign = self.Entry.with_user(self.bob).create({
+            "task_id": self.other_task.id,
+            "unit_amount": 1,
+        })
+        self.assertEqual(self.Entry.with_user(responsible).search([]), own)
+        with self.assertRaises(AccessError):
+            foreign.with_user(responsible).unit_amount = 3
+
     def test_hours_validation(self):
         with self.assertRaises(ValidationError):
             self._entry(self.alice, unit_amount=0)

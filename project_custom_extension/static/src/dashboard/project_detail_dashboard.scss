@@ -391,6 +391,18 @@ button.o_project_detail_dashboard_card {
     }
 }
 
+.o_project_detail_dashboard_phase_hours {
+    display: block;
+    color: var(--project-detail-muted);
+    font-size: 0.72rem;
+    white-space: nowrap;
+
+    &--over {
+        color: #c0392b;
+        font-weight: 600;
+    }
+}
+
 .o_project_detail_dashboard_phase_dates {
     margin-top: 2px;
     color: var(--project-detail-muted);

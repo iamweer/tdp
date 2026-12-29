@@ -203,6 +203,14 @@
                                             <i class="fa fa-calendar-o" aria-hidden="true"/>
                                             <t t-out="formatDate(phase.start_date)"/> → <t t-out="formatDate(phase.end_date)"/>
                                         </small>
+                                        <small t-if="phase.projected_hours or phase.spent_hours"
+                                               t-attf-class="o_project_detail_dashboard_phase_hours #{phase.projected_hours and phase.spent_hours &gt; phase.projected_hours ? 'o_project_detail_dashboard_phase_hours--over' : ''}"
+                                               title="Horas reales / horas proyectadas de la fase">
+                                            <i class="fa fa-clock-o" aria-hidden="true"/>
+                                            <t t-out="formatHoursValue(phase.spent_hours)"/> h /
+                                            <t t-if="phase.projected_hours"><t t-out="formatHoursValue(phase.projected_hours)"/> h proyectadas</t>
+                                            <t t-else="">sin proyectar</t>
+                                        </small>
                                     </span>
                                     <span class="o_project_detail_dashboard_track o_project_detail_dashboard_track--large">
                                         <span t-attf-class="o_project_detail_dashboard_bar o_project_detail_dashboard_bar--#{getPhaseTone(phase.percentage)}"

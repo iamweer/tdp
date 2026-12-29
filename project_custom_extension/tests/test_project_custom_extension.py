@@ -259,14 +259,14 @@ class TestProjectCustomExtension(TransactionCase):
         })
         self.assertEqual(explicit_project.type_ids, explicit_stage)
 
-    def test_project_user_creation_gets_default_stages(self):
-        project_user = new_test_user(
+    def test_project_manager_creation_gets_default_stages(self):
+        project_manager = new_test_user(
             self.env,
-            login="default_stages_project_user",
-            groups="project.group_project_user",
+            login="default_stages_project_manager",
+            groups="project.group_project_manager",
         )
-        project = self.env["project.project"].with_user(project_user).create({
-            "name": "Proyecto de usuario",
+        project = self.env["project.project"].with_user(project_manager).create({
+            "name": "Proyecto de gerente",
         })
         self.assertEqual(len(project.sudo().type_ids), 5)
 

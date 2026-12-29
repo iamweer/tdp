@@ -52,7 +52,7 @@
                                     t-att-selected="isSelected('projectId', option[0])"
                                     t-out="option[1]"/>
                         </select>
-                        <select t-if="state.data.is_manager"
+                        <select t-if="state.data.can_filter_employees"
                                 class="form-select o_ts_grid_filter_employee" aria-label="Empleado"
                                 t-on-change="(ev) => this.onPreferenceChange('employeeId', ev)">
                             <option value="" t-att-selected="!state.prefs.employeeId">Todos los empleados</option>

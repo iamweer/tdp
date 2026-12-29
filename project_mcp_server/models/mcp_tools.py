@@ -269,14 +269,20 @@ class ProjectMcpServerTools(models.AbstractModel):
             },
             "log_time": {
                 "description": (
-                    "Registra horas en una tarea (más de 0 y hasta 24 por registro). Por defecto "
-                    "a nombre del usuario actual; los administradores de proyectos pueden indicar "
-                    "employee_id o user_id para registrarlas a nombre de otra persona."
+                    "Registra horas en una tarea, o directamente en un proyecto de staffing con "
+                    "project_id (más de 0 y hasta 24 por registro). Por defecto a nombre del "
+                    "usuario actual; los gerentes de proyectos, y el responsable en sus "
+                    "proyectos, pueden indicar employee_id o user_id para registrarlas a nombre "
+                    "de otra persona."
                 ),
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "task_id": ID,
+                        "task_id": {**ID, "description": "Tarea; omítala para un servicio de staffing."},
+                        "project_id": {
+                            **ID,
+                            "description": "Proyecto de staffing donde se registran horas sin tarea.",
+                        },
                         "hours": {"type": "number", "exclusiveMinimum": 0, "maximum": 24},
                         "employee_id": {**ID, "description": "Empleado al que se imputan las horas."},
                         "user_id": {
@@ -286,7 +292,7 @@ class ProjectMcpServerTools(models.AbstractModel):
                         "date": {**DATE, "description": "Fecha del trabajo (por defecto hoy)."},
                         "description": {"type": "string"},
                     },
-                    "required": ["task_id", "hours"],
+                    "required": ["hours"],
                 },
                 "annotations": WRITE,
                 "method": "_mcp_tool_log_time",
@@ -643,12 +649,23 @@ class ProjectMcpServerTools(models.AbstractModel):
 
     @api.model
     def _mcp_tool_log_time(
-        self, task_id, hours, date=None, description=None, employee_id=None, user_id=None
+        self, hours, task_id=None, project_id=None, date=None, description=None,
+        employee_id=None, user_id=None,
     ):
-        task = self._mcp_browse("project.task", task_id, _("tarea"))
+        if not task_id and not project_id:
+            raise McpToolInputError(_("Indique task_id, o project_id para un servicio de staffing."))
+        task = (
+            self._mcp_browse("project.task", task_id, _("tarea"))
+            if task_id else self.env["project.task"]
+        )
+        project = (
+            self._mcp_browse("project.project", project_id, _("proyecto"))
+            if project_id else task.project_id
+        )
         employee = self._mcp_time_entry_employee(employee_id, user_id)
         values = {
-            "task_id": task.id,
+            "task_id": task.id or False,
+            "project_id": project.id or False,
             "employee_id": employee.id,
             "unit_amount": hours,
             "name": description or False,
@@ -662,7 +679,8 @@ class ProjectMcpServerTools(models.AbstractModel):
             "hours": entry.unit_amount,
             "employee": _ref(entry.employee_id.sudo()),
             "task": _ref(entry.task_id),
-            "task_time_spent_hours": task.time_spent_hours,
+            "project": _ref(entry.project_id),
+            "task_time_spent_hours": task.time_spent_hours if task else None,
         }
 
     @api.model

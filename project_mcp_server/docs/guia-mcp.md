@@ -339,7 +339,7 @@ Todas respetan los permisos del usuario. Las de **escritura** están marcadas pa
 | `update_task` | Cambia solo los campos que se envían. | `task_id` (obligatorio) + los mismos campos de `create_task` |
 | `move_task_stage` | Cambia la etapa de una tarea, ya sea a una etapa del proyecto (`stage_id`) o a una etapa unificada (`unified_stage_id`). | `task_id` (obligatorio) + uno de los dos |
 | `close_task` | Mueve la tarea a la etapa **Resuelto** de su proyecto (o un sinónimo, como "Completado") (Odoo la marca como Hecha automáticamente). Es la que usa el asistente cuando pides "cerrar", "terminar", "finalizar" o un sinónimo. Si a la tarea aún le quedan etapas de validación (interna o cliente), primero te pregunta si prefieres dejarla en una de ellas o resolverla. | `task_id` (obligatorio), `skip_validation` |
-| `log_time` | Registra horas en una tarea (más de 0 y hasta 24 por registro). Por defecto **a tu nombre**; un administrador de proyectos puede indicar otro empleado o usuario. | `task_id`, `hours` (obligatorios), `date`, `description`, `employee_id` o `user_id` |
+| `log_time` | Registra horas en una tarea, o directamente en un proyecto de **staffing** (sin tarea), más de 0 y hasta 24 por registro. Por defecto **a tu nombre**; un gerente de proyectos, o el responsable en sus proyectos, puede indicar otro empleado o usuario. | `hours` (obligatorio), `task_id` o `project_id`, `date`, `description`, `employee_id` o `user_id` |
 | `post_task_message` | Publica un comentario en el historial (chatter) de la tarea. | `task_id`, `body` (obligatorios) |
 
 ### Formatos

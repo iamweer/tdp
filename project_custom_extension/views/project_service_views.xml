@@ -39,6 +39,7 @@
                         <group>
                             <field name="project_id" options="{'no_create': True}"/>
                             <field name="partner_id"/>
+                            <field name="allowed_resource_user_ids" invisible="1"/>
                             <field name="resource_user_id" widget="many2one_avatar_user"
                                    options="{'no_create': True}"/>
                         </group>
@@ -87,8 +88,8 @@
         <field name="view_mode">list,form</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Registre la primera observación del servicio</p>
-            <p>Seguimientos, novedades, incidentes y reconocimientos de los servicios de staffing
-                y soporte, con su histórico por cliente y recurso.</p>
+            <p>Seguimientos, novedades, incidentes y reconocimientos de los servicios de staffing,
+                con su histórico por cliente y recurso.</p>
         </field>
     </record>
 
@@ -112,17 +113,37 @@
                         invisible="project_type == 'project' and not service_observation_count">
                     <field name="service_observation_count" widget="statinfo" string="Observaciones"/>
                 </button>
+                <button name="action_open_service_time_entries"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="fa-clock-o"
+                        invisible="project_type != 'staffing'">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Registrar horas</span>
+                    </div>
+                </button>
             </div>
             <field name="company_type" position="after">
                 <field name="project_type"/>
+                <field name="can_edit_project" invisible="1"/>
+                <field name="staffing_member_ids"
+                       widget="many2many_avatar_user"
+                       invisible="project_type != 'staffing'"
+                       readonly="not can_edit_project"
+                       options="{'no_create': True}"/>
             </field>
             <page name="description" position="after">
                 <page name="service_observations"
                       string="Observaciones del servicio"
                       invisible="project_type == 'project'">
+                    <div class="text-muted mb-2" invisible="can_edit_project">
+                        Use el botón "Observaciones" para registrar una nueva observación.
+                    </div>
                     <field name="service_observation_ids"
+                           readonly="not can_edit_project"
                            context="{'default_project_id': id}">
                         <list editable="top">
+                            <field name="allowed_resource_user_ids" column_invisible="True"/>
                             <field name="date"/>
                             <field name="observation_type"/>
                             <field name="resource_user_id" widget="many2one_avatar_user"
@@ -156,7 +177,6 @@
                 <separator/>
                 <filter name="type_project" string="Proyectos" domain="[('project_type', '=', 'project')]"/>
                 <filter name="type_staffing" string="Staffing" domain="[('project_type', '=', 'staffing')]"/>
-                <filter name="type_support" string="Soporte" domain="[('project_type', '=', 'support')]"/>
                 <filter name="group_project_type" string="Tipo de servicio" context="{'group_by': 'project_type'}"/>
             </xpath>
         </field>

@@ -56,11 +56,14 @@ def configure_project_security(env):
     for xmlid in restricted_native_rules:
         _update_xml_record(env, xmlid, {"active": False})
 
+    # The responsable branch only applies to the "Responsable de proyectos" role.
     user_project_report_domain = """[
         ('project_id.active', '=', True),
-        '|', '|',
+        '|', '|', '|',
             ('project_id.create_uid', '=', user.id),
-            ('project_id.user_id', '=', user.id),
+            ('project_id.staffing_member_ids', 'in', user.id),
+            ('project_id.user_id', '=', user.id if user.has_group(
+                'project_custom_extension.group_project_responsible') else 0),
             ('project_id.tasks', 'any', [
                 ('active', '=', True),
                 ('user_ids', 'in', user.id),

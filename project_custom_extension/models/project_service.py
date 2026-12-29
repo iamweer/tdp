@@ -1,10 +1,10 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
 
+# "Soporte" se eliminó: se comportaba igual que Staffing (migración 18.0.1.16.0).
 PROJECT_TYPE_SELECTION = [
     ("project", "Proyecto"),
     ("staffing", "Staffing"),
-    ("support", "Soporte"),
 ]
 
 
@@ -17,8 +17,25 @@ class ProjectProject(models.Model):
         default="project",
         required=True,
         tracking=True,
-        help="Staffing y Soporte son servicios continuos: se siguen con "
-        "observaciones del servicio más que con tareas puntuales.",
+        help="Staffing es un servicio continuo: se sigue con observaciones "
+        "del servicio y horas registradas al proyecto, sin tareas puntuales.",
+    )
+    staffing_member_ids = fields.Many2many(
+        "res.users",
+        "project_project_staffing_member_rel",
+        "project_id",
+        "user_id",
+        string="Miembros del servicio",
+        domain="[('share', '=', False)]",
+        tracking=True,
+        help="Personas del servicio de staffing. Sin necesidad de tareas, ven el "
+        "proyecto, consultan y registran observaciones y registran horas.",
+    )
+    service_time_entry_ids = fields.One2many(
+        "project.task.time.entry",
+        "project_id",
+        string="Horas del servicio",
+        domain=[("task_id", "=", False)],
     )
     service_observation_ids = fields.One2many(
         "project.service.observation",
@@ -40,6 +57,37 @@ class ProjectProject(models.Model):
         }
         for project in self:
             project.service_observation_count = counts.get(project.id, 0)
+
+    can_edit_project = fields.Boolean(compute="_compute_can_edit_project")
+
+    @api.depends_context("uid")
+    def _compute_can_edit_project(self):
+        user = self.env.user
+        is_manager = self.env.su or user.has_group("project.group_project_manager")
+        is_responsible = user.has_group(
+            "project_custom_extension.group_project_responsible"
+        )
+        for project in self:
+            project.can_edit_project = bool(
+                is_manager
+                or not project._origin
+                or project.create_uid == user
+                or (is_responsible and project.user_id == user)
+            )
+
+    def action_open_service_time_entries(self):
+        """Hours of the staffing service, logged on the project (no task)."""
+        self.ensure_one()
+        action = self.env["ir.actions.act_window"]._for_xml_id(
+            "project_custom_extension.action_project_task_time_entry"
+        )
+        action["name"] = _("Horas: %s", self.display_name)
+        action["domain"] = [("project_id", "=", self.id)]
+        action["context"] = {
+            "default_project_id": self.id,
+            "search_default_my_entries": 0,
+        }
+        return action
 
     def action_open_service_observations(self):
         self.ensure_one()
@@ -100,8 +148,18 @@ class ProjectServiceObservation(models.Model):
     resource_user_id = fields.Many2one(
         "res.users",
         string="Recurso",
-        help="Persona asignada al servicio a la que se refiere la observación.",
+        compute="_compute_resource_user_id",
+        store=True,
+        precompute=True,
+        readonly=False,
+        domain="[('id', 'in', allowed_resource_user_ids)]",
+        help="Persona asignada al servicio a la que se refiere la observación. "
+        "Por defecto, el responsable del proyecto.",
         tracking=True,
+    )
+    allowed_resource_user_ids = fields.Many2many(
+        "res.users",
+        compute="_compute_allowed_resource_user_ids",
     )
     author_id = fields.Many2one(
         "res.users",
@@ -110,6 +168,20 @@ class ProjectServiceObservation(models.Model):
         readonly=True,
     )
     description = fields.Html(string="Observación")
+
+    @api.depends("project_id")
+    def _compute_resource_user_id(self):
+        for observation in self:
+            if not observation.resource_user_id:
+                observation.resource_user_id = observation.project_id.user_id
+
+    @api.depends("project_id.user_id", "project_id.staffing_member_ids")
+    def _compute_allowed_resource_user_ids(self):
+        for observation in self:
+            observation.allowed_resource_user_ids = (
+                observation.project_id.user_id
+                | observation.project_id.staffing_member_ids
+            )
 
 
 class ProjectSystem(models.Model):

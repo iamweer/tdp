@@ -20,9 +20,14 @@
             <xpath expr="//div[@id='date_deadline_and_recurring_task']" position="after">
                 <field name="sprint_id" options="{'no_create': True}"/>
                 <field name="hierarchical_priority" string="Prioridad jerárquica"/>
+                <field name="allocated_hours"
+                       string="Horas proyectadas"
+                       widget="float_time"
+                       invisible="parent_id"
+                       help="Horas proyectadas de la fase. El proyecto suma las de sus fases."/>
                 <field name="is_internal_task"
                        widget="boolean_toggle"
-                       groups="project.group_project_manager"/>
+                       groups="project_custom_extension.group_project_responsible"/>
             </xpath>
             <!-- Subtareas: proponer como fin la fecha fin actual del padre,
                  aunque el padre aún no esté guardado. -->
@@ -85,7 +90,7 @@
                 <field name="sprint_id" optional="show"/>
                 <field name="is_internal_task"
                        optional="hide"
-                       groups="project.group_project_manager"/>
+                       groups="project_custom_extension.group_project_responsible"/>
             </field>
             <xpath expr="//list" position="attributes">
                 <attribute name="default_order">sprint_sequence_order, hierarchical_priority_order, priority desc, sequence, state, date_deadline asc, id desc</attribute>
@@ -131,15 +136,15 @@
                 <filter string="Etapa unificada" name="unified_stage" context="{'group_by': 'unified_stage_id'}"/>
             </filter>
             <filter name="closed_tasks" position="after">
-                <separator groups="project.group_project_manager"/>
+                <separator groups="project_custom_extension.group_project_responsible"/>
                 <filter string="Internas"
                         name="internal_tasks"
                         domain="[('is_internal_task', '=', True)]"
-                        groups="project.group_project_manager"/>
+                        groups="project_custom_extension.group_project_responsible"/>
                 <filter string="No internas"
                         name="not_internal_tasks"
                         domain="[('is_internal_task', '=', False)]"
-                        groups="project.group_project_manager"/>
+                        groups="project_custom_extension.group_project_responsible"/>
             </filter>
         </field>
     </record>

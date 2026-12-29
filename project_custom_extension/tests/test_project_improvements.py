@@ -450,7 +450,7 @@ class TestProjectImprovements(TransactionCase):
             groups="project_custom_extension.group_project_client",
         )
         client.partner_id.parent_id = self.customer
-        other = self.Project.create({"name": "Servicio ajeno", "project_type": "support"})
+        other = self.Project.create({"name": "Servicio ajeno", "project_type": "staffing"})
         Observation = self.env["project.service.observation"]
         own = Observation.create({"name": "Propia", "project_id": self.project.id})
         Observation.create({"name": "Ajena", "project_id": other.id})

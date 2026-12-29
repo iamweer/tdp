@@ -30,6 +30,11 @@ class TestProjectRoleAccess(TransactionCase):
             login="project_role_user",
             groups="project.group_project_user",
         )
+        cls.responsible = new_test_user(
+            cls.env,
+            login="project_role_responsible",
+            groups="project_custom_extension.group_project_responsible",
+        )
         cls.client_user = new_test_user(
             cls.env,
             login="project_role_client",
@@ -132,7 +137,7 @@ class TestProjectRoleAccess(TransactionCase):
         return cls.Task.create(task_values)
 
     def test_project_user_sees_only_owned_or_assigned_projects(self):
-        own_project = self.Project.with_user(self.project_user).create({
+        own_project = self.Project.with_user(self.project_user).sudo().create({
             "name": "Proyecto creado por Usuario",
             "partner_id": self.other_customer.id,
         })
@@ -148,7 +153,7 @@ class TestProjectRoleAccess(TransactionCase):
         self.assertNotIn(self.archived_project.id, visible_ids)
 
     def test_project_user_cannot_edit_unrelated_projects(self):
-        own_project = self.Project.with_user(self.project_user).create({
+        own_project = self.Project.with_user(self.project_user).sudo().create({
             "name": "Proyecto propio editable",
         })
         own_project.with_user(self.project_user).write({"name": "Proyecto editado"})
@@ -168,26 +173,30 @@ class TestProjectRoleAccess(TransactionCase):
         project = self._create_project(
             "Proyecto a cargo del Usuario",
             self.other_customer,
-            user_id=self.project_user.id,
+            user_id=self.responsible.id,
         )
-        self.assertNotEqual(project.create_uid, self.project_user)
-        as_responsible = project.with_user(self.project_user)
+        self.assertNotEqual(project.create_uid, self.responsible)
+        as_responsible = project.with_user(self.responsible)
 
-        self.assertIn(project, self.Project.with_user(self.project_user).search([]))
+        self.assertIn(project, self.Project.with_user(self.responsible).search([]))
         as_responsible.check_access("write")
         as_responsible.write({"name": "Proyecto editado por responsable"})
         self.assertEqual(project.name, "Proyecto editado por responsable")
         with self.assertRaises(AccessError):
             as_responsible.unlink()
 
+        # Solo un gerente reasigna el proyecto.
+        with self.assertRaises(AccessError):
+            as_responsible.write({"user_id": self.manager.id})
+
         # El permiso sigue al responsable actual del proyecto.
         project.user_id = self.manager
-        self.assertNotIn(project, self.Project.with_user(self.project_user).search([]))
+        self.assertNotIn(project, self.Project.with_user(self.responsible).search([]))
         with self.assertRaises(AccessError):
             as_responsible.write({"name": "Ya no es responsable"})
 
     def test_project_creator_keeps_edit_access_with_other_responsible(self):
-        project = self.Project.with_user(self.project_user).create({
+        project = self.Project.with_user(self.project_user).sudo().create({
             "name": "Proyecto creado por Usuario",
             "user_id": self.manager.id,
         })
@@ -198,7 +207,7 @@ class TestProjectRoleAccess(TransactionCase):
         project = self._create_project(
             "Proyecto con datos del responsable",
             self.other_customer,
-            user_id=self.project_user.id,
+            user_id=self.responsible.id,
         )
         task = self._create_task("Fase del proyecto a cargo", project)
         sprint = self.env["project.sprint"].create({
@@ -216,7 +225,7 @@ class TestProjectRoleAccess(TransactionCase):
 
         for record in (task, sprint, deliverable, observation):
             with self.subTest(model=record._name):
-                as_responsible = record.with_user(self.project_user)
+                as_responsible = record.with_user(self.responsible)
                 self.assertIn(
                     record,
                     as_responsible.search([("id", "=", record.id)]),
@@ -224,14 +233,31 @@ class TestProjectRoleAccess(TransactionCase):
                 as_responsible.check_access("write")
 
         self.env.flush_all()
-        report = self.env["report.project.task.user"].with_user(self.project_user)
+        report = self.env["report.project.task.user"].with_user(self.responsible)
         self.assertTrue(report.search([("project_id", "=", project.id)]))
 
-        new_task = self.Task.with_user(self.project_user).create({
+        new_task = self.Task.with_user(self.responsible).create({
             "name": "Tarea creada por responsable",
             "project_id": project.id,
         })
         self.assertEqual(new_task.project_id, project)
+
+    def test_only_managers_create_projects(self):
+        for user in (self.project_user, self.responsible):
+            with self.subTest(user=user.login), self.assertRaises(AccessError):
+                self.Project.with_user(user).create({"name": "No permitido"})
+        project = self.Project.with_user(self.manager).create({"name": "Del gerente"})
+        self.assertEqual(project.create_uid, self.manager)
+
+    def test_responsible_without_role_cannot_edit_project(self):
+        project = self._create_project(
+            "Proyecto con responsable sin rol",
+            self.other_customer,
+            user_id=self.project_user.id,
+        )
+        self.assertNotIn(project, self.Project.with_user(self.project_user).search([]))
+        with self.assertRaises(AccessError):
+            project.with_user(self.project_user).write({"name": "No permitido"})
 
     def test_client_responsible_cannot_edit_project(self):
         project = self._create_project(
@@ -268,7 +294,7 @@ class TestProjectRoleAccess(TransactionCase):
                 "project_id": self.foreign_project.id,
             })
 
-        own_project = self.Project.with_user(self.project_user).create({
+        own_project = self.Project.with_user(self.project_user).sudo().create({
             "name": "Proyecto para tareas nuevas",
         })
         new_task = self.Task.with_user(self.project_user).create({

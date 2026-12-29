@@ -29,20 +29,24 @@ TIME_GRID_GROUPINGS = {
 
 class ProjectTaskTimeEntry(models.Model):
     _name = "project.task.time.entry"
-    _description = "Registro de horas en tareas"
+    _description = "Registro de horas"
     _order = "date desc, id desc"
 
+    # Staffing services log hours on the project, without a task.
     task_id = fields.Many2one(
         "project.task",
         string="Tarea",
-        required=True,
         ondelete="cascade",
         index=True,
     )
     project_id = fields.Many2one(
-        related="task_id.project_id",
+        "project.project",
         string="Proyecto",
+        compute="_compute_project_id",
         store=True,
+        precompute=True,
+        readonly=False,
+        ondelete="cascade",
         index=True,
     )
     partner_id = fields.Many2one(
@@ -59,8 +63,9 @@ class ProjectTaskTimeEntry(models.Model):
         index=True,
     )
     company_id = fields.Many2one(
-        related="task_id.company_id",
+        "res.company",
         string="Compañía",
+        compute="_compute_company_id",
         store=True,
     )
     date = fields.Date(
@@ -98,12 +103,53 @@ class ProjectTaskTimeEntry(models.Model):
     # without a default with False and never recomputes dependency-less fields.
     can_choose_employee = fields.Boolean(
         compute="_compute_can_choose_employee",
-        default=lambda self: self._is_project_manager(),
+        default=lambda self: self._is_project_manager() or self._is_responsible_role(),
     )
 
     @api.model
     def _is_project_manager(self):
         return self.env.user.has_group("project.group_project_manager")
+
+    @api.model
+    def _is_responsible_role(self):
+        return self.env.user.has_group(
+            "project_custom_extension.group_project_responsible"
+        )
+
+    def _can_log_for_others(self):
+        """Managers log hours for anyone; a responsable, on their projects."""
+        if self.env.su or self._is_project_manager():
+            return True
+        return bool(self.project_id) and self.project_id._is_responsible_of()
+
+    @api.depends("task_id")
+    def _compute_project_id(self):
+        for entry in self:
+            if entry.task_id:
+                entry.project_id = entry.task_id.project_id
+
+    @api.depends("task_id.company_id", "project_id.company_id")
+    def _compute_company_id(self):
+        for entry in self:
+            entry.company_id = entry.task_id.company_id or entry.project_id.company_id
+
+    @api.constrains("task_id", "project_id")
+    def _check_task_or_project(self):
+        for entry in self:
+            if not entry.task_id and not entry.project_id:
+                raise ValidationError(
+                    _("Indique la tarea o el proyecto de las horas registradas.")
+                )
+            if entry.task_id and entry.task_id.project_id != entry.project_id:
+                raise ValidationError(
+                    _("La tarea no pertenece al proyecto de las horas registradas.")
+                )
+            if not entry.task_id and entry.project_id.project_type != "staffing":
+                raise ValidationError(_(
+                    "Solo los servicios de staffing registran horas sin tarea; "
+                    "elija una tarea del proyecto %(project)s.",
+                    project=entry.project_id.display_name,
+                ))
 
     @api.model
     def _is_client_only(self):
@@ -113,19 +159,20 @@ class ProjectTaskTimeEntry(models.Model):
         )
 
     @api.depends_context("uid")
+    @api.depends("project_id")
     def _compute_can_choose_employee(self):
-        self.can_choose_employee = self._is_project_manager()
+        for entry in self:
+            entry.can_choose_employee = entry._can_log_for_others()
 
     @api.depends("task_id")
     def _compute_employee_id(self):
-        is_manager = self._is_project_manager()
         own_employee = self.env.user.employee_id
         for entry in self:
             if entry.employee_id:
                 entry.employee_id = entry.employee_id
                 continue
             assignees = entry.task_id.user_ids
-            if is_manager and self.env.user not in assignees:
+            if entry._can_log_for_others() and self.env.user not in assignees:
                 assignee_employee = assignees.employee_id[:1]
                 entry.employee_id = assignee_employee or own_employee
             else:
@@ -156,17 +203,28 @@ class ProjectTaskTimeEntry(models.Model):
         ) or not self.env.user.has_group("project.group_project_user"):
             raise AccessError(_("No tiene permiso para registrar horas."))
 
-    def _check_own_employee(self, employee_ids):
+    def _check_own_employee(self):
+        """Hours for somebody else: managers, or the responsable of the project."""
         if self.env.su or self._is_project_manager():
             return
-        employees = self.env["hr.employee"].sudo().browse(employee_ids)
-        if any(employee.user_id != self.env.user for employee in employees):
-            raise AccessError(_("Solo puede registrar horas a su nombre."))
+        for entry in self.sudo():
+            if entry.employee_id.user_id != self.env.user and not entry.with_env(
+                self.env
+            )._can_log_for_others():
+                raise AccessError(_(
+                    "Solo puede registrar horas a su nombre; el responsable del "
+                    "proyecto o un gerente pueden registrarlas por otras personas."
+                ))
 
     def _check_task_readable(self, task_ids):
         if self.env.su or not task_ids:
             return
         self.env["project.task"].browse(task_ids).check_access("read")
+
+    def _check_project_readable(self, project_ids):
+        if self.env.su or not project_ids:
+            return
+        self.env["project.project"].browse(project_ids).check_access("read")
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -174,17 +232,23 @@ class ProjectTaskTimeEntry(models.Model):
         self._check_task_readable({
             values["task_id"] for values in vals_list if values.get("task_id")
         })
+        self._check_project_readable({
+            values["project_id"] for values in vals_list if values.get("project_id")
+        })
         entries = super().create(vals_list)
-        self._check_own_employee(entries.employee_id.ids)
+        entries._check_own_employee()
         return entries
 
     def write(self, vals):
         self._check_time_entry_access()
         if vals.get("task_id"):
             self._check_task_readable({vals["task_id"]})
-        if "employee_id" in vals:
-            self._check_own_employee([vals["employee_id"]])
-        return super().write(vals)
+        if vals.get("project_id"):
+            self._check_project_readable({vals["project_id"]})
+        result = super().write(vals)
+        if {"employee_id", "task_id", "project_id"} & set(vals):
+            self._check_own_employee()
+        return result
 
     def unlink(self):
         self._check_time_entry_access()
@@ -256,6 +320,25 @@ class ProjectTaskTimeEntry(models.Model):
         return result
 
     @api.model
+    def _time_grid_responsible_team(self, filters):
+        """Equipo de los proyectos a cargo del responsable: asignados a tareas
+        abiertas, miembros de staffing y quienes registraron horas allí."""
+        projects = self.env["project.project"].search([
+            ("active", "=", True),
+            ("user_id", "=", self.env.user.id),
+        ])
+        if not projects:
+            return self.env["hr.employee"]
+        Task = self.env["project.task"]
+        users = Task.search([
+            ("project_id", "in", projects.ids),
+            ("state", "in", Task.OPEN_STATES),
+        ]).user_ids | projects.staffing_member_ids | self.env.user
+        users |= self.search([("project_id", "in", projects.ids)]).user_id
+        roster = self._time_grid_roster(filters)
+        return roster.filtered(lambda employee: employee.user_id in users)
+
+    @api.model
     def _time_grid_roster(self, filters):
         """Empleados que el gerente debe ver aunque no tengan horas."""
         user_group = self.env.ref("project.group_project_user")
@@ -289,6 +372,7 @@ class ProjectTaskTimeEntry(models.Model):
 
         filters = filters or {}
         is_manager = self._is_project_manager()
+        is_responsible = not is_manager and self._is_responsible_role()
         today = fields.Date.context_today(self)
         first_field, second_field = TIME_GRID_GROUPINGS[group_by]
 
@@ -373,6 +457,8 @@ class ProjectTaskTimeEntry(models.Model):
             ])
             if is_manager and not filters.get("project_id"):
                 employees |= self._time_grid_roster(filters)
+            elif is_responsible and not filters.get("project_id"):
+                employees |= self._time_grid_responsible_team(filters)
             elif not is_manager and self.env.user.employee_id:
                 employees |= self.env.user.employee_id
             for employee in employees.sudo():
@@ -384,6 +470,10 @@ class ProjectTaskTimeEntry(models.Model):
                 group["company_type"] = employee.company_type or False
                 expected_by_day = expected.get(employee.id)
                 if expected_by_day is None:
+                    continue
+                # A responsable only sees part of the hours of other people
+                # (those of their projects): no expected hours or balance.
+                if not is_manager and employee.user_id != self.env.user:
                     continue
                 # Holidays count as worked hours (tarea 2595): the calendar
                 # removes them from the expected hours, so they are added back
@@ -454,6 +544,9 @@ class ProjectTaskTimeEntry(models.Model):
         if is_manager:
             for employee in self._time_grid_roster({}):
                 employee_options.setdefault(employee.id, employee.name)
+        elif is_responsible:
+            for employee in self._time_grid_responsible_team({}):
+                employee_options.setdefault(employee.id, employee.name)
 
         def sorted_options(options):
             return sorted(
@@ -477,6 +570,7 @@ class ProjectTaskTimeEntry(models.Model):
                 "company_types": [list(item) for item in COMPANY_TYPE_SELECTION],
             },
             "is_manager": is_manager,
+            "can_filter_employees": is_manager or is_responsible,
             "today": fields.Date.to_string(today),
         }
 
@@ -659,7 +753,7 @@ class ProjectTaskTimeEntry(models.Model):
             assigned_users = Task.search([
                 ("project_id", "in", pm_projects.ids),
                 ("state", "in", Task.OPEN_STATES),
-            ]).user_ids
+            ]).user_ids | pm_projects.staffing_member_ids
             logged_employees = self.search([
                 ("project_id", "in", pm_projects.ids),
                 ("date", ">=", week_start),

@@ -85,10 +85,16 @@ class ResourceCalendar(models.Model):
         timezone = pytz.timezone(self.tz or HOLIDAY_TIMEZONE)
         start = timezone.localize(datetime.combine(date_from, time.min))
         end = timezone.localize(datetime.combine(date_to, time.max))
+        # The leaves of a calendar without company get the current company, so
+        # they are only filtered by company when the calendar has one.
+        company_domain = (
+            [("company_id", "in", [False, self.company_id.id])]
+            if self.company_id else []
+        )
         leaves = self.env["resource.calendar.leaves"].sudo().search([
             ("resource_id", "=", False),
             ("calendar_id", "in", [False, self.id]),
-            ("company_id", "in", [False, self.company_id.id]),
+            *company_domain,
             ("date_from", "<=", end.astimezone(pytz.utc).replace(tzinfo=None)),
             ("date_to", ">=", start.astimezone(pytz.utc).replace(tzinfo=None)),
         ])

@@ -95,7 +95,10 @@ class ProjectTask(models.Model):
                     field_node.set("invisible", "True")
             if field_name in self.CLIENT_WRITABLE_FIELDS:
                 if field_name == "allocated_hours":
-                    field_node.set("invisible", "0")
+                    # The form also shows "Horas proyectadas" on phases: only
+                    # the native field is exposed, so it is not shown twice.
+                    is_phase_field = field_node.get("invisible") == "parent_id"
+                    field_node.set("invisible", "True" if is_phase_field else "0")
                 existing_readonly = field_node.get("readonly")
                 readonly = "uid not in user_ids"
                 if existing_readonly and existing_readonly not in {
@@ -204,9 +207,9 @@ class ProjectTask(models.Model):
     def write(self, vals):
         if self.env.su or self.env.user.has_group("project.group_project_manager"):
             return self._write_with_resolved_stage_sync(vals)
-        if "is_internal_task" in vals:
+        if "is_internal_task" in vals and not self.project_id._is_responsible_of():
             raise AccessError(
-                _("Solo un administrador de proyectos puede marcar tareas como internas.")
+                _("Solo un gerente o el responsable del proyecto puede marcar tareas como internas.")
             )
 
         is_client = self.env.user.has_group(

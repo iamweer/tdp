@@ -10,5 +10,5 @@
               parent="project.menu_project_report"
               action="action_project_resource_report"
               sequence="4"
-              groups="project.group_project_manager"/>
+              groups="project_custom_extension.group_project_responsible"/>
 </odoo>

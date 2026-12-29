@@ -140,13 +140,13 @@ class ProjectProject(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        # Only project managers create projects (responsables and users don't).
         if not self.env.su and not self.env.user.has_group(
             "project.group_project_manager"
-        ) and (
-            self.env.user.has_group("project_custom_extension.group_project_client")
-            or not self.env.user.has_group("project.group_project_user")
         ):
-            raise AccessError(_("No tiene permiso para crear proyectos."))
+            raise AccessError(
+                _("Solo los gerentes de proyectos pueden crear proyectos.")
+            )
         projects = super().create(vals_list)
         if not self.env.context.get("default_type_ids"):
             projects_without_stages = self.browse([
@@ -240,14 +240,35 @@ class ProjectProject(models.Model):
             raise AccessError(_("No tiene permiso para modificar proyectos."))
 
         self.check_access("write")
+        is_responsible = self.env.user.has_group(
+            "project_custom_extension.group_project_responsible"
+        )
         if any(
-            self.env.user not in (project.create_uid | project.user_id)
+            project.create_uid != self.env.user
+            and not (is_responsible and project.user_id == self.env.user)
             for project in self
         ):
             raise AccessError(
                 _("Solo puede modificar los proyectos que usted creó o de los que es responsable.")
             )
+        if "user_id" in vals and any(
+            project.user_id == self.env.user and project.create_uid != self.env.user
+            for project in self
+        ):
+            raise AccessError(
+                _("Solo un gerente de proyectos puede cambiar el responsable del proyecto.")
+            )
         return super().write(vals)
+
+    def _is_responsible_of(self):
+        """Whether the current user is the responsable (with the role) of
+        every project in ``self``; project managers always are."""
+        user = self.env.user
+        if self.env.su or user.has_group("project.group_project_manager"):
+            return True
+        return bool(self) and user.has_group(
+            "project_custom_extension.group_project_responsible"
+        ) and all(project.user_id == user for project in self)
 
     def unlink(self):
         if (
@@ -311,6 +332,68 @@ class ProjectProject(models.Model):
         digits=(5, 1),
         compute="_compute_weighted_progress",
     )
+    # Projected hours are set per phase (allocated_hours of the main tasks).
+    projected_hours_total = fields.Float(
+        string="Horas proyectadas",
+        compute="_compute_phase_hours_totals",
+        help="Suma de las horas proyectadas de las fases del proyecto.",
+    )
+    spent_hours_total = fields.Float(
+        string="Horas reales",
+        compute="_compute_phase_hours_totals",
+        help="Horas registradas en el proyecto que usted puede consultar.",
+    )
+
+    @api.depends("main_task_ids.allocated_hours")
+    def _compute_phase_hours_totals(self):
+        Entry = self.env["project.task.time.entry"]
+        spent = {
+            project.id: hours
+            for project, hours in Entry._read_group(
+                [("project_id", "in", self._origin.ids)],
+                ["project_id"],
+                ["unit_amount:sum"],
+            )
+        } if Entry.has_access("read") else {}
+        for project in self:
+            project.projected_hours_total = sum(
+                project.main_task_ids.mapped("allocated_hours")
+            )
+            project.spent_hours_total = spent.get(project._origin.id, 0.0)
+
+    @api.model
+    def _project_phase_hours(self, project, entries=None):
+        """Logged hours per phase: ``{phase_id: hours}``.
+
+        Hours of a task count for its phase (root task). Hours without a task
+        (staffing) or on tasks outside the project go to the ``False`` key.
+        Only the hours the user can read are counted.
+        """
+        Entry = self.env["project.task.time.entry"]
+        if entries is None:
+            entries = Entry.search([("project_id", "=", project.id)])
+        root_by_task = {}
+
+        def root_of(task):
+            if task.id not in root_by_task:
+                root = task
+                seen = set()
+                while root.parent_id and root.id not in seen:
+                    seen.add(root.id)
+                    root = root.parent_id
+                root_by_task[task.id] = root
+            return root_by_task[task.id]
+
+        hours = {}
+        for entry in entries:
+            task = entry.task_id.sudo()
+            phase_id = False
+            if task:
+                root = root_of(task)
+                if root.project_id == project and not root.is_internal_task:
+                    phase_id = root.id
+            hours[phase_id] = hours.get(phase_id, 0.0) + entry.unit_amount
+        return hours
 
     @api.depends(
         "main_task_ids.project_weight",
@@ -1554,6 +1637,7 @@ class ProjectProject(models.Model):
                 "next_action_owner": next_action_owner,
             })
 
+        phase_hours = self._project_phase_hours(project)
         phase_progress = [{
             "id": item["task"].id,
             "name": item["task"].display_name,
@@ -1568,6 +1652,8 @@ class ProjectProject(models.Model):
                 self._project_gantt_task_date(item["task"].date_deadline)
             ) if item["task"].date_deadline else False,
             "selected": item["task"] == phase,
+            "projected_hours": item["task"].allocated_hours,
+            "spent_hours": round(phase_hours.get(item["task"].id, 0.0), 2),
             "model": "project.task",
             "domain": [*base_domain, ("id", "child_of", item["task"].id)],
         } for item in milestones]
@@ -1954,13 +2040,20 @@ class ProjectProject(models.Model):
     @api.model
     def get_project_resource_report_data(self):
         """Return one row per project collaborator for the resource report."""
+        project_domain = [("active", "=", True)]
         if not self.env.user.has_group("project.group_project_manager"):
-            raise AccessError(
-                _("Solo los gerentes de proyecto pueden consultar este informe.")
-            )
+            if not self.env.user.has_group(
+                "project_custom_extension.group_project_responsible"
+            ):
+                raise AccessError(_(
+                    "Solo los gerentes y responsables de proyectos pueden "
+                    "consultar este informe."
+                ))
+            # A responsable sees the projects in their charge.
+            project_domain.append(("user_id", "=", self.env.user.id))
 
         today = fields.Date.context_today(self)
-        projects = self.search([("active", "=", True)], order="name, id")
+        projects = self.search(project_domain, order="name, id")
         tasks = self.env["project.task"].search([
             ("project_id", "in", projects.ids),
             ("active", "=", True),
