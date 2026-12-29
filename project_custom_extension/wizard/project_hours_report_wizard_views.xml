@@ -10,6 +10,7 @@
                 <field name="project_count" invisible="1"/>
                 <field name="single_document" invisible="1"/>
                 <field name="incomplete_count" invisible="1"/>
+                <field name="unclassified_count" invisible="1"/>
                 <group>
                     <group string="Informe">
                         <field name="report_type" widget="radio"/>
@@ -54,9 +55,12 @@
                 </group>
                 <div class="alert alert-warning" role="alert" invisible="not warnings">
                     <field name="warnings" nolabel="1" readonly="1"/>
+                    <button name="action_open_unclassified_tasks" type="object"
+                            class="btn btn-link px-0 me-3" icon="fa-tags"
+                            string="Clasificar tareas" invisible="not unclassified_count"/>
                     <button name="action_open_incomplete_entries" type="object"
                             class="btn btn-link px-0" icon="fa-pencil"
-                            string="Completar registros" invisible="not incomplete_count"/>
+                            string="Completar descripciones" invisible="not incomplete_count"/>
                 </div>
                 <group invisible="not single_document">
                     <field name="subtitle"/>

@@ -346,6 +346,21 @@ class ProjectTask(models.Model):
         "para el avance ni los reportes del proyecto. Las subtareas heredan "
         "esta marca.",
     )
+    # Set on main tasks only; every subtask level inherits it.
+    work_activity_type_id = fields.Many2one(
+        "project.activity.type",
+        string="Tipo de actividad",
+        compute="_compute_work_activity_type_id",
+        store=True,
+        readonly=False,
+        recursive=True,
+        ondelete="restrict",
+        index=True,
+        tracking=True,
+        groups="project.group_project_user",
+        help="Clasifica las horas en los informes al cliente. Se define en la "
+        "tarea principal y las subtareas lo heredan.",
+    )
 
     @api.depends("stage_id.unified_stage_id")
     def _compute_unified_stage_id(self):
@@ -397,6 +412,21 @@ class ProjectTask(models.Model):
                 raise ValidationError(
                     _("Una subtarea de una tarea interna también debe ser interna.")
                 )
+
+    @api.depends("parent_id.work_activity_type_id")
+    def _compute_work_activity_type_id(self):
+        for task in self:
+            if task.parent_id:
+                task.work_activity_type_id = task.parent_id.work_activity_type_id
+
+    @api.constrains("work_activity_type_id", "parent_id")
+    def _check_activity_type_parent(self):
+        for task in self.sudo():
+            if task.parent_id and task.work_activity_type_id != task.parent_id.work_activity_type_id:
+                raise ValidationError(_(
+                    "El tipo de actividad se define en la tarea principal; "
+                    "las subtareas lo heredan."
+                ))
 
     @api.depends("time_entry_ids.unit_amount")
     def _compute_time_spent_hours(self):

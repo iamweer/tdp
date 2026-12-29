@@ -156,6 +156,7 @@ class ProjectHoursReportWizard(models.TransientModel):
     previous_hours = fields.Float(string="Consumo anterior", compute="_compute_preview")
     balance_hours = fields.Float(string="Saldo", compute="_compute_preview")
     incomplete_count = fields.Integer(compute="_compute_preview")
+    unclassified_count = fields.Integer(compute="_compute_preview")
     warnings = fields.Html(compute="_compute_preview", sanitize=False)
 
     file_data = fields.Binary(string="Archivo", readonly=True, attachment=False)
@@ -479,9 +480,12 @@ class ProjectHoursReportWizard(models.TransientModel):
     # ------------------------------------------------------------------
 
     def _get_incomplete_entries(self, entries):
-        return entries.filtered(
-            lambda entry: not entry.activity_type_id or not (entry.name or "").strip()
-        )
+        return entries.filtered(lambda entry: not (entry.name or "").strip())
+
+    def _get_unclassified_tasks(self, entries):
+        """Tareas principales sin tipo de actividad de los registros."""
+        tasks = entries.filtered(lambda entry: not entry.activity_type_id).task_id
+        return tasks.browse({self._root_task(task).id for task in tasks})
 
     @api.depends("project_ids", "period_type", "month", "year", "date_from", "date_to",
                  "cutoff_date", "include_internal", "output_mode")
@@ -496,6 +500,7 @@ class ProjectHoursReportWizard(models.TransientModel):
             wizard.previous_hours = values["previous"]
             wizard.balance_hours = values["balance"] if values["bag"] else 0
             wizard.incomplete_count = len(wizard._get_incomplete_entries(entries))
+            wizard.unclassified_count = len(wizard._get_unclassified_tasks(entries))
             messages = wizard._get_warnings(projects, values) if projects else []
             wizard.warnings = Markup("<ul class='mb-0'>%s</ul>") % Markup().join(
                 Markup("<li>%s</li>") % message for message in messages
@@ -509,9 +514,10 @@ class ProjectHoursReportWizard(models.TransientModel):
         untyped = len(entries.filtered(lambda entry: not entry.activity_type_id))
         if untyped:
             messages.append(_(
-                "%s registros sin tipo de actividad: saldrán como «Sin clasificar».", untyped,
+                "%s registros sin tipo de actividad: saldrán como «Sin clasificar». "
+                "El tipo se asigna en la tarea principal.", untyped,
             ))
-        undescribed = len(entries.filtered(lambda entry: not (entry.name or "").strip()))
+        undescribed = len(self._get_incomplete_entries(entries))
         if undescribed:
             messages.append(_("%s registros sin descripción.", undescribed))
         without_bag = projects.sudo().filtered(lambda project: not project.hour_bag_line_ids)
@@ -556,7 +562,7 @@ class ProjectHoursReportWizard(models.TransientModel):
         return messages
 
     def action_open_incomplete_entries(self):
-        """Abre los registros sin tipo o sin descripción para completarlos."""
+        """Abre los registros sin descripción para completarlos."""
         self.ensure_one()
         projects = self._check_projects()
         entries = self._get_incomplete_entries(self._get_hours(projects)["entries"])
@@ -569,6 +575,26 @@ class ProjectHoursReportWizard(models.TransientModel):
             "context": {},
         })
         return action
+
+    def action_open_unclassified_tasks(self):
+        """Abre las tareas principales sin tipo de actividad para clasificarlas."""
+        self.ensure_one()
+        projects = self._check_projects()
+        tasks = self._get_unclassified_tasks(self._get_hours(projects)["entries"])
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Tareas por clasificar"),
+            "res_model": "project.task",
+            "view_mode": "list",
+            "views": [(
+                self.env.ref(
+                    "project_custom_extension.project_task_view_list_activity_type"
+                ).id, "list",
+            )],
+            "domain": [("id", "in", tasks.ids)],
+            # Archived main tasks can still have hours in the report.
+            "context": {"active_test": False},
+        }
 
     # ------------------------------------------------------------------
     # Generación

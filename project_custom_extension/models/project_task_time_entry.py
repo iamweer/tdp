@@ -99,11 +99,11 @@ class ProjectTaskTimeEntry(models.Model):
     )
     name = fields.Char(string="Descripción")
     activity_type_id = fields.Many2one(
-        "project.activity.type",
+        related="task_id.work_activity_type_id",
         string="Tipo de actividad",
-        ondelete="restrict",
+        store=True,
         index=True,
-        help="Clasifica las horas en los informes al cliente. Es opcional.",
+        help="Se define en la tarea principal.",
     )
     unit_amount = fields.Float(string="Horas", required=True, default=0.0)
     # The default is needed for new records: onchange fills every field

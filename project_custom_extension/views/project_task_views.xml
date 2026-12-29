@@ -25,6 +25,10 @@
                        widget="float_time"
                        invisible="parent_id"
                        help="Horas proyectadas de la fase. El proyecto suma las de sus fases."/>
+                <field name="work_activity_type_id"
+                       readonly="parent_id"
+                       placeholder="Sin clasificar"
+                       options="{'no_create': True, 'no_open': True}"/>
                 <field name="is_internal_task"
                        widget="boolean_toggle"
                        groups="project_custom_extension.group_project_responsible"/>
@@ -68,7 +72,6 @@
                                    readonly="not can_choose_employee"
                                    options="{'no_create': True, 'no_open': True}"/>
                             <field name="name" placeholder="Breve descripción"/>
-                            <field name="activity_type_id" optional="show" options="{'no_create': True, 'no_open': True}"/>
                             <field name="unit_amount" widget="float_time" sum="Total"/>
                         </list>
                     </field>
@@ -89,6 +92,10 @@
                 <field name="planned_date_begin" optional="hide"/>
                 <field name="hierarchical_priority" string="Prioridad jerárquica" optional="show"/>
                 <field name="sprint_id" optional="show"/>
+                <field name="work_activity_type_id"
+                       optional="hide"
+                       readonly="parent_id"
+                       options="{'no_create': True, 'no_open': True}"/>
                 <field name="is_internal_task"
                        optional="hide"
                        groups="project_custom_extension.group_project_responsible"/>
@@ -100,6 +107,22 @@
                 <field name="sprint_sequence_order" column_invisible="True"/>
                 <field name="hierarchical_priority_order" column_invisible="True"/>
             </xpath>
+        </field>
+    </record>
+
+    <!-- Clasificar tareas principales desde el asistente del informe de horas. -->
+    <record id="project_task_view_list_activity_type" model="ir.ui.view">
+        <field name="name">project.task.list.activity.type</field>
+        <field name="model">project.task</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <list string="Tareas por clasificar" editable="bottom" multi_edit="1" create="0" delete="0">
+                <field name="project_id" readonly="1"/>
+                <field name="name" string="Tarea principal" readonly="1"/>
+                <field name="work_activity_type_id"
+                       readonly="parent_id"
+                       options="{'no_create': True, 'no_open': True}"/>
+            </list>
         </field>
     </record>
 
@@ -135,8 +158,14 @@
         <field name="arch" type="xml">
             <filter name="stage" position="after">
                 <filter string="Etapa unificada" name="unified_stage" context="{'group_by': 'unified_stage_id'}"/>
+                <filter string="Tipo de actividad" name="group_activity_type" context="{'group_by': 'work_activity_type_id'}" groups="project.group_project_user"/>
             </filter>
             <filter name="closed_tasks" position="after">
+                <separator/>
+                <filter string="Sin tipo de actividad"
+                        name="no_activity_type"
+                        domain="[('parent_id', '=', False), ('work_activity_type_id', '=', False)]"
+                        groups="project.group_project_user"/>
                 <separator groups="project_custom_extension.group_project_responsible"/>
                 <filter string="Internas"
                         name="internal_tasks"

@@ -69,7 +69,10 @@ class HoursReportCase:
         })
         cls.types = cls.env["project.activity.type"].search([], limit=2)
         Task = cls.env["project.task"]
-        cls.task = Task.create({"name": "Incidente uno", "project_id": cls.project.id})
+        cls.task = Task.create({
+            "name": "Incidente uno", "project_id": cls.project.id,
+            "work_activity_type_id": cls.types[0].id,
+        })
         cls.subtask = Task.create({
             "name": "Subtarea", "project_id": cls.project.id, "parent_id": cls.task.id,
             "state": "1_done",
@@ -81,8 +84,8 @@ class HoursReportCase:
         cls.foreign_task = Task.create({
             "name": "Tarea ajena", "project_id": cls.foreign.id,
         })
-        cls._log(cls.task, "2026-09-10", 5, activity_type_id=cls.types[1].id)
-        cls._log(cls.task, "2026-10-05", 4, activity_type_id=cls.types[0].id)
+        cls._log(cls.task, "2026-09-10", 5)
+        cls._log(cls.task, "2026-10-05", 4)
         cls._log(cls.subtask, "2026-10-20", 3, name="Ajuste ± <b>")
         cls._log(cls.internal, "2026-10-19", 7)
         cls._log(cls.task_b, "2026-10-22", 2)
@@ -119,10 +122,8 @@ class TestProjectHoursReport(HoursReportCase, TransactionCase):
         self.assertEqual([line["accumulated"] for line in data["lines"]], [5, 9, 12])
         self.assertEqual([line["balance"] for line in data["lines"]], [25, 21, 18])
         self.assertEqual(data["groups"], [("Incidente uno", 9), ("Subtarea", 3)])
-        self.assertEqual(
-            data["types"],
-            [(self.types[0].name, 4), (self.types[1].name, 5), ("Sin clasificar", 3)],
-        )
+        # The subtask is classified by its main task.
+        self.assertEqual(data["types"], [(self.types[0].name, 12)])
         self.assertEqual(
             [line["state"] for line in data["lines"]], ["En curso", "En curso", "Finalizado"],
         )
@@ -131,7 +132,7 @@ class TestProjectHoursReport(HoursReportCase, TransactionCase):
             (wizard.bag_hours, wizard.period_hours, wizard.balance_hours), (30, 12, 18),
         )
         self.assertIn("7.0 h de tareas internas", wizard.warnings)
-        self.assertIn("1 registros sin tipo", wizard.warnings)
+        self.assertNotIn("registros sin tipo", wizard.warnings)
 
     def test_month_keeps_the_real_balance(self):
         wizard = self._wizard(period_type="month", month="10", year=2026)
@@ -321,14 +322,94 @@ class TestProjectHoursReport(HoursReportCase, TransactionCase):
         self.assertTrue(Type.with_user(self.worker).search([]))
         with self.assertRaises(AccessError):
             Type.with_user(self.worker).create({"name": "Otro tipo"})
-        entry = self._log(self.task, "2026-10-26", 1)
-        entry.with_user(self.worker).activity_type_id = self.types[0]
+
+    def test_activity_type_is_inherited_from_main_task(self):
+        Task = self.env["project.task"]
+        grandchild = Task.create({
+            "name": "Nieta", "project_id": self.project.id, "parent_id": self.subtask.id,
+        })
+        entry = self._log(grandchild, "2026-10-26", 1)
+        self.assertEqual((self.subtask | grandchild).work_activity_type_id, self.types[0])
         self.assertEqual(entry.activity_type_id, self.types[0])
 
-    def test_open_incomplete_entries(self):
-        action = self._wizard().action_open_incomplete_entries()
-        entries = self.env["project.task.time.entry"].search(action["domain"])
-        self.assertEqual(entries.task_id, self.subtask)
+        # A change on the main task reaches every level and the logged hours.
+        self.task.user_ids = self.worker
+        self.task.with_user(self.worker).work_activity_type_id = self.types[1]
+        self.assertEqual((self.subtask | grandchild).work_activity_type_id, self.types[1])
+        self.assertEqual(entry.activity_type_id, self.types[1])
+
+        # Subtasks cannot have a type of their own.
+        for task in (self.subtask, grandchild):
+            with self.assertRaises(ValidationError):
+                task.work_activity_type_id = self.types[0]
+                task.flush_recordset()
+        with self.assertRaises(ValidationError):
+            Task.create({
+                "name": "Otra", "project_id": self.project.id, "parent_id": self.task.id,
+                "work_activity_type_id": self.types[0].id,
+            })
+
+        # Moved below another main task, it takes the type of that one.
+        other = Task.create({
+            "name": "Incidente dos", "project_id": self.project.id,
+            "work_activity_type_id": self.types[0].id,
+        })
+        self.subtask.parent_id = other
+        self.assertEqual((self.subtask | grandchild).work_activity_type_id, self.types[0])
+        self.assertEqual(entry.activity_type_id, self.types[0])
+        # Turned into a main task, it keeps its type and can change it.
+        self.subtask.parent_id = False
+        self.assertEqual(self.subtask.work_activity_type_id, self.types[0])
+        self.subtask.work_activity_type_id = self.types[1]
+        self.assertEqual(entry.activity_type_id, self.types[1])
+        self.assertEqual(
+            self._wizard()._get_report_data(self.project)["types"],
+            [(self.types[1].name, 13)],
+        )
+        self.task.work_activity_type_id = False
+        self.assertEqual(
+            self._wizard()._get_report_data(self.project)["types"],
+            [(self.types[1].name, 4), ("Sin clasificar", 9)],
+        )
+
+    def test_activity_type_is_read_only_on_subtask_form(self):
+        view = "project.view_task_form2"
+        with Form(self.task.with_user(self.manager), view=view) as form:
+            form.work_activity_type_id = self.types[1]
+        with Form(self.subtask.with_user(self.manager), view=view) as form:
+            self.assertEqual(form.work_activity_type_id, self.types[1])
+            with self.assertRaises(AssertionError):
+                form.work_activity_type_id = self.types[0]
+
+    def test_client_cannot_use_activity_type(self):
+        self.task.user_ids = self.client
+        task = self.task.with_user(self.client)
+        with self.assertRaises(AccessError):
+            task.read(["work_activity_type_id"])
+        with self.assertRaises(AccessError):
+            task.work_activity_type_id = self.types[1]
+        self.assertNotIn(
+            "work_activity_type_id",
+            task.get_view(self.env.ref("project.view_task_form2").id, "form")["arch"],
+        )
+
+    def test_open_incomplete_records(self):
+        self.task.work_activity_type_id = False
+        entry = self._log(self.subtask, "2026-10-26", 1, name=False)
+        wizard = self._wizard(user=self.responsible)
+        self.assertEqual((wizard.unclassified_count, wizard.incomplete_count), (1, 1))
+        self.assertIn("registros sin tipo", wizard.warnings)
+        action = wizard.action_open_incomplete_entries()
+        self.assertEqual(
+            self.env["project.task.time.entry"].search(action["domain"]), entry,
+        )
+        # Hours of a subtask lead to its main task, where the type is set.
+        action = wizard.action_open_unclassified_tasks()
+        tasks = self.env["project.task"].with_user(self.responsible).search(action["domain"])
+        self.assertEqual(tasks, self.task)
+        tasks.work_activity_type_id = self.types[0]
+        wizard = self._wizard(user=self.responsible)
+        self.assertEqual((wizard.unclassified_count, wizard.incomplete_count), (0, 1))
 
 
 @tagged("post_install", "-at_install")

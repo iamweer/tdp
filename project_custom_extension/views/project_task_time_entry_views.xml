@@ -15,7 +15,7 @@
                        domain="[('project_id', '=', project_id)] if project_id else []"
                        options="{'no_create': True}"/>
                 <field name="name"/>
-                <field name="activity_type_id" optional="show" options="{'no_create': True, 'no_open': True}"/>
+                <field name="activity_type_id" optional="show" options="{'no_open': True}"/>
                 <field name="company_type" optional="hide"/>
                 <field name="partner_id" optional="hide"/>
                 <field name="unit_amount" widget="float_time" sum="Total"/>
@@ -43,7 +43,7 @@
                         <group>
                             <field name="date"/>
                             <field name="unit_amount" widget="float_time"/>
-                            <field name="activity_type_id" options="{'no_create': True, 'no_open': True}"/>
+                            <field name="activity_type_id" options="{'no_open': True}"/>
                             <field name="company_type"/>
                         </group>
                     </group>
