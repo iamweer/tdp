@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="project_activity_type_view_list" model="ir.ui.view">
+        <field name="name">project.activity.type.list</field>
+        <field name="model">project.activity.type</field>
+        <field name="arch" type="xml">
+            <list string="Tipos de actividad" editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="project_activity_type_action" model="ir.actions.act_window">
+        <field name="name">Tipos de actividad (horas)</field>
+        <field name="res_model">project.activity.type</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'active_test': False}</field>
+    </record>
+
+    <menuitem id="menu_project_activity_type"
+              name="Tipos de actividad (horas)"
+              parent="menu_project_time_entries_root"
+              action="project_activity_type_action"
+              sequence="10"
+              groups="project.group_project_manager"/>
+
+    <record id="project_project_view_form_hour_bag" model="ir.ui.view">
+        <field name="name">project.project.form.hour.bag</field>
+        <field name="model">project.project</field>
+        <field name="inherit_id" ref="project_custom_extension.project_project_view_form_service"/>
+        <field name="arch" type="xml">
+            <div name="button_box" position="inside">
+                <field name="can_generate_hours_report" invisible="1"/>
+                <button name="action_open_hours_report_wizard"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="fa-file-pdf-o"
+                        groups="project_custom_extension.group_project_responsible"
+                        invisible="not can_generate_hours_report">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Informe de horas</span>
+                    </div>
+                </button>
+            </div>
+            <page name="service_observations" position="after">
+                <page name="hour_bag"
+                      string="Bolsa de horas"
+                      groups="project.group_project_user"
+                      invisible="not can_edit_project">
+                    <group>
+                        <group>
+                            <field name="hour_bag_total" widget="float_time"/>
+                            <field name="hour_bag_consumed" widget="float_time"/>
+                            <field name="hour_bag_balance"
+                                   widget="float_time"
+                                   invisible="not hour_bag_line_ids"
+                                   decoration-danger="hour_bag_balance &lt; 0"/>
+                        </group>
+                        <group>
+                            <field name="hours_report_type"/>
+                        </group>
+                    </group>
+                    <field name="hour_bag_line_ids">
+                        <list editable="bottom">
+                            <field name="date" string="Fecha"/>
+                            <field name="hours" widget="float_time" sum="Total"/>
+                            <field name="name" placeholder="Por ejemplo: bolsa inicial, recarga de noviembre"/>
+                        </list>
+                    </field>
+                </page>
+            </page>
+        </field>
+    </record>
+</odoo>

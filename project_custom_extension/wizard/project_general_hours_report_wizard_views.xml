@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="project_general_hours_report_wizard_view_form" model="ir.ui.view">
+        <field name="name">project.general.hours.report.wizard.form</field>
+        <field name="model">project.general.hours.report.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Informe general de horas">
+                <field name="available_employee_ids" invisible="1"/>
+                <group>
+                    <group string="Periodo">
+                        <field name="period_type" widget="radio"/>
+                        <label for="month" invisible="period_type != 'month'"/>
+                        <div class="d-flex gap-2" invisible="period_type != 'month'">
+                            <field name="month" class="w-50" required="period_type == 'month'"/>
+                            <field name="year" class="w-25" options="{'enable_formatting': false}"/>
+                        </div>
+                        <field name="date_from" invisible="period_type != 'range'"
+                               required="period_type == 'range'"/>
+                        <field name="date_to" invisible="period_type != 'range'"
+                               required="period_type == 'range'"/>
+                        <field name="report_date"/>
+                        <div class="text-muted" colspan="2">
+                            Hasta 4 meses; los días futuros no se cuentan.
+                        </div>
+                    </group>
+                    <group string="Personas">
+                        <field name="company_type" widget="radio"/>
+                        <field name="employee_ids" widget="many2many_tags" placeholder="Todos"
+                               options="{'no_create': True}"/>
+                        <field name="include_without_hours"/>
+                    </group>
+                </group>
+                <group>
+                    <group string="Contenido">
+                        <field name="include_observations"/>
+                        <field name="include_evidence"/>
+                    </group>
+                    <group string="Revisión previa">
+                        <field name="employee_count"/>
+                        <field name="total_hours" widget="float_time"/>
+                    </group>
+                </group>
+                <div class="alert alert-info mb-0" role="alert">
+                    Al abrir el archivo, Word pregunta si desea actualizar los campos: responda
+                    "Sí" para que el índice muestre los números de página.
+                </div>
+                <footer>
+                    <button name="action_generate" type="object" string="Descargar informe (Word)"
+                            class="btn-primary" data-hotkey="q" invisible="not employee_count"/>
+                    <button string="Cerrar" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_project_general_hours_report_wizard" model="ir.actions.act_window">
+        <field name="name">Informe general de horas</field>
+        <field name="res_model">project.general.hours.report.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="groups_id" eval="[(4, ref('project.group_project_manager'))]"/>
+    </record>
+
+    <menuitem id="menu_project_general_hours_report_wizard"
+              name="Informe general de horas"
+              parent="project.menu_project_report"
+              action="action_project_general_hours_report_wizard"
+              sequence="6"
+              groups="project.group_project_manager"/>
+</odoo>

@@ -84,6 +84,7 @@ function makePayload(groupBy = "employee") {
             company_types: [["tdp", "TDP"], ["abi", "ABI"]],
         },
         is_manager: true,
+        can_filter_employees: true,
         today: "2026-01-06",
     };
 }

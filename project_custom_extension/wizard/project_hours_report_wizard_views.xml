@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="project_hours_report_wizard_view_form" model="ir.ui.view">
+        <field name="name">project.hours.report.wizard.form</field>
+        <field name="model">project.hours.report.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Informe de horas">
+                <field name="available_partner_ids" invisible="1"/>
+                <field name="available_project_ids" invisible="1"/>
+                <field name="project_count" invisible="1"/>
+                <field name="single_document" invisible="1"/>
+                <field name="incomplete_count" invisible="1"/>
+                <group>
+                    <group string="Informe">
+                        <field name="report_type" widget="radio"/>
+                        <field name="partner_id" placeholder="Proyectos sin cliente"
+                               options="{'no_create': True, 'no_open': True}"/>
+                        <field name="client_name"/>
+                        <field name="project_ids" widget="many2many_tags"
+                               options="{'no_create': True}"/>
+                        <field name="output_mode" widget="radio" invisible="project_count &lt; 2"/>
+                    </group>
+                    <group string="Periodo">
+                        <field name="period_type" widget="radio"/>
+                        <label for="month" invisible="period_type != 'month'"/>
+                        <div class="d-flex gap-2" invisible="period_type != 'month'">
+                            <field name="month" class="w-50" required="period_type == 'month'"/>
+                            <field name="year" class="w-25" options="{'enable_formatting': false}"/>
+                        </div>
+                        <field name="date_from" invisible="period_type != 'range'"
+                               required="period_type == 'range'"/>
+                        <field name="date_to" invisible="period_type != 'range'"
+                               required="period_type == 'range'"/>
+                        <field name="cutoff_date"/>
+                    </group>
+                </group>
+                <group>
+                    <group string="Contenido">
+                        <field name="group_by"/>
+                        <field name="include_internal"/>
+                        <field name="prepared_by"/>
+                    </group>
+                    <group string="Revisión previa" name="preview">
+                        <field name="activity_count"/>
+                        <field name="period_hours" widget="float_time"/>
+                        <field name="bag_hours" widget="float_time"
+                               invisible="not bag_hours or not single_document"/>
+                        <field name="previous_hours" widget="float_time"
+                               invisible="not previous_hours or not single_document"/>
+                        <field name="balance_hours" widget="float_time"
+                               invisible="not bag_hours or not single_document"
+                               decoration-danger="balance_hours &lt; 0"/>
+                    </group>
+                </group>
+                <div class="alert alert-warning" role="alert" invisible="not warnings">
+                    <field name="warnings" nolabel="1" readonly="1"/>
+                    <button name="action_open_incomplete_entries" type="object"
+                            class="btn btn-link px-0" icon="fa-pencil"
+                            string="Completar registros" invisible="not incomplete_count"/>
+                </div>
+                <group invisible="not single_document">
+                    <field name="subtitle"/>
+                    <field name="notes" placeholder="Una nota por línea"/>
+                </group>
+                <group invisible="single_document">
+                    <field name="extra_notes" placeholder="Una nota por línea; salen en todos los PDF"/>
+                </group>
+                <footer>
+                    <button name="action_generate" type="object" string="Descargar informe"
+                            class="btn-primary" data-hotkey="q" invisible="not activity_count"/>
+                    <button name="action_preview" type="object" string="Vista previa"
+                            class="btn-secondary"
+                            invisible="not activity_count or not single_document"/>
+                    <button string="Cerrar" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_project_hours_report_wizard" model="ir.actions.act_window">
+        <field name="name">Informe de horas</field>
+        <field name="res_model">project.hours.report.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="binding_model_id" ref="project.model_project_project"/>
+        <field name="binding_view_types">list</field>
+        <field name="groups_id" eval="[(4, ref('project_custom_extension.group_project_responsible'))]"/>
+    </record>
+
+    <menuitem id="menu_project_hours_report_wizard"
+              name="Informe de horas por proyecto"
+              parent="project.menu_project_report"
+              action="action_project_hours_report_wizard"
+              sequence="5"
+              groups="project_custom_extension.group_project_responsible"/>
+</odoo>

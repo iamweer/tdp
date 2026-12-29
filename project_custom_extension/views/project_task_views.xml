@@ -68,6 +68,7 @@
                                    readonly="not can_choose_employee"
                                    options="{'no_create': True, 'no_open': True}"/>
                             <field name="name" placeholder="Breve descripción"/>
+                            <field name="activity_type_id" optional="show" options="{'no_create': True, 'no_open': True}"/>
                             <field name="unit_amount" widget="float_time" sum="Total"/>
                         </list>
                     </field>

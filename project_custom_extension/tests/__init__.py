@@ -7,3 +7,4 @@ from . import test_project_internal_task
 from . import test_project_unified_stage
 from . import test_project_ui_tours
 from . import test_project_improvements
+from . import test_hours_reports

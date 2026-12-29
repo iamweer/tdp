@@ -271,10 +271,41 @@
         <field name="groups" eval="[(4, ref('project_custom_extension.group_project_responsible'))]"/>
     </record>
 
+    <!-- Bolsa de horas: la administra quien puede editar el proyecto. -->
+    <record id="project_hour_bag_line_user_rule" model="ir.rule">
+        <field name="name">Bolsa de horas: Usuario administra la de los proyectos que creó</field>
+        <field name="model_id" ref="project_custom_extension.model_project_hour_bag_line"/>
+        <field name="domain_force">[('project_id.create_uid', '=', user.id)] if not user.has_group('project_custom_extension.group_project_client') else [('id', '=', 0)]</field>
+        <field name="groups" eval="[(4, ref('project.group_project_user'))]"/>
+    </record>
+    <record id="project_hour_bag_line_responsible_rule" model="ir.rule">
+        <field name="name">Bolsa de horas: Responsable administra la de sus proyectos</field>
+        <field name="model_id" ref="project_custom_extension.model_project_hour_bag_line"/>
+        <field name="domain_force">[('project_id.user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('project_custom_extension.group_project_responsible'))]"/>
+    </record>
+    <record id="project_hour_bag_line_manager_rule" model="ir.rule">
+        <field name="name">Bolsa de horas: Gerente administra todas</field>
+        <field name="model_id" ref="project_custom_extension.model_project_hour_bag_line"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('project.group_project_manager'))]"/>
+    </record>
+
     <record id="project.menu_main_pm" model="ir.ui.menu">
         <field name="groups_id" eval="[(4, ref('project_custom_extension.group_project_client'))]"/>
     </record>
     <record id="project.menu_project_report_task_analysis" model="ir.ui.menu">
         <field name="groups_id" eval="[(6, 0, [ref('project.group_project_user')])]"/>
+    </record>
+    <!-- The generated files hold client data: only for who generated them. -->
+    <record id="project_hours_report_wizard_rule_own" model="ir.rule">
+        <field name="name">Informe de horas del proyecto: solo su autor</field>
+        <field name="model_id" ref="model_project_hours_report_wizard"/>
+        <field name="domain_force">[('create_uid', '=', user.id)]</field>
+    </record>
+    <record id="project_general_hours_report_wizard_rule_own" model="ir.rule">
+        <field name="name">Informe general de horas: solo su autor</field>
+        <field name="model_id" ref="model_project_general_hours_report_wizard"/>
+        <field name="domain_force">[('create_uid', '=', user.id)]</field>
     </record>
 </odoo>

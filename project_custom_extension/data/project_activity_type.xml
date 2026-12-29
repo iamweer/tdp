@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="activity_type_analysis" model="project.activity.type">
+        <field name="name">Análisis y trazabilidad</field>
+        <field name="sequence">10</field>
+    </record>
+    <record id="activity_type_business_review" model="project.activity.type">
+        <field name="name">Revisión con el negocio</field>
+        <field name="sequence">20</field>
+    </record>
+    <record id="activity_type_adjustment_approval" model="project.activity.type">
+        <field name="name">Aprobación de ajustes</field>
+        <field name="sequence">30</field>
+    </record>
+    <record id="activity_type_adjustment_release" model="project.activity.type">
+        <field name="name">Ajuste y publicación en productivo</field>
+        <field name="sequence">40</field>
+    </record>
+    <record id="activity_type_documentation" model="project.activity.type">
+        <field name="name">Documentación</field>
+        <field name="sequence">50</field>
+    </record>
+    <record id="activity_type_reading_observations" model="project.activity.type">
+        <field name="name">Lectura y generación de observaciones</field>
+        <field name="sequence">60</field>
+    </record>
+    <record id="activity_type_reading" model="project.activity.type">
+        <field name="name">Lectura de documentación</field>
+        <field name="sequence">70</field>
+    </record>
+    <record id="activity_type_consultant_sessions" model="project.activity.type">
+        <field name="name">Sesiones y presentaciones con el consultor</field>
+        <field name="sequence">80</field>
+    </record>
+    <record id="activity_type_team_meeting" model="project.activity.type">
+        <field name="name">Reunión con el equipo del proyecto</field>
+        <field name="sequence">90</field>
+    </record>
+    <record id="activity_type_status_follow_up" model="project.activity.type">
+        <field name="name">Seguimiento de estatus</field>
+        <field name="sequence">100</field>
+    </record>
+</odoo>

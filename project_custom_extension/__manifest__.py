@@ -1,7 +1,7 @@
 {
     "name": "Extensión personalizada de proyectos",
     "summary": "Fechas planeadas, garantías, registro de horas y migración del flujo de subtareas",
-    "version": "18.0.1.16.0",
+    "version": "18.0.1.17.0",
     "category": "Services/Project",
     "author": "TDP",
     "license": "LGPL-3",
@@ -11,6 +11,7 @@
         "security/ir.model.access.csv",
         "data/project_warranty.xml",
         "data/project_task_unified_stage.xml",
+        "data/project_activity_type.xml",
         "data/project_time_entry_alerts.xml",
         "data/project_holidays.xml",
         "views/res_config_settings_views.xml",
@@ -26,6 +27,9 @@
         "views/project_task_unified_stage_views.xml",
         "views/project_task_time_entry_views.xml",
         "views/project_service_views.xml",
+        "views/project_hour_bag_views.xml",
+        "wizard/project_hours_report_wizard_views.xml",
+        "wizard/project_general_hours_report_wizard_views.xml",
     ],
     "assets": {
         "web.assets_backend": [

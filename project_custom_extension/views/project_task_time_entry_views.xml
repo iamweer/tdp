@@ -15,6 +15,7 @@
                        domain="[('project_id', '=', project_id)] if project_id else []"
                        options="{'no_create': True}"/>
                 <field name="name"/>
+                <field name="activity_type_id" optional="show" options="{'no_create': True, 'no_open': True}"/>
                 <field name="company_type" optional="hide"/>
                 <field name="partner_id" optional="hide"/>
                 <field name="unit_amount" widget="float_time" sum="Total"/>
@@ -42,6 +43,7 @@
                         <group>
                             <field name="date"/>
                             <field name="unit_amount" widget="float_time"/>
+                            <field name="activity_type_id" options="{'no_create': True, 'no_open': True}"/>
                             <field name="company_type"/>
                         </group>
                     </group>
@@ -84,16 +86,21 @@
                 <field name="project_id"/>
                 <field name="task_id"/>
                 <field name="partner_id"/>
+                <field name="activity_type_id"/>
                 <filter name="my_entries" string="Mis horas" domain="[('user_id', '=', uid)]"/>
                 <separator/>
                 <filter name="date" string="Fecha" date="date"/>
                 <separator/>
                 <filter name="company_tdp" string="TDP" domain="[('company_type', '=', 'tdp')]"/>
                 <filter name="company_abi" string="ABI" domain="[('company_type', '=', 'abi')]"/>
+                <separator/>
+                <filter name="no_activity_type" string="Sin tipo de actividad" domain="[('activity_type_id', '=', False)]"/>
+                <filter name="no_description" string="Sin descripción" domain="[('name', 'in', [False, ''])]"/>
                 <group>
                     <filter name="group_employee" string="Empleado" context="{'group_by': 'employee_id'}"/>
                     <filter name="group_project" string="Proyecto" context="{'group_by': 'project_id'}"/>
                     <filter name="group_task" string="Tarea" context="{'group_by': 'task_id'}"/>
+                    <filter name="group_activity_type" string="Tipo de actividad" context="{'group_by': 'activity_type_id'}"/>
                     <filter name="group_company_type" string="Empresa" context="{'group_by': 'company_type'}"/>
                     <filter name="group_date" string="Fecha" context="{'group_by': 'date'}"/>
                 </group>
